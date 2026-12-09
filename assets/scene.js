@@ -436,8 +436,8 @@
   /* ---------- layout ---------- */
 
   var PS = 0.80;                                     // avatar scale about its seat
-  var SX_WIDE = 160, SY_WIDE = 230;
-  var SX_NARROW = 104, SY_NARROW = 260;
+  var SX_WIDE = 200, SY_WIDE = 230;
+  var SX_NARROW = 104, SY_NARROW = 330;
 
   function cell(row, col, cols, SX, SY) {
     var off = 0;
@@ -511,7 +511,7 @@
         });
       });
       if (!isFinite(sb.x0)) sb = { x0: -160, y0: -160, x1: 160, y1: 160 };
-      var clear = 340;                                   // clear band, in projected units
+      var clear = 520;                                   // clear band, in projected units
       var X = (sb.x0 + sb.x1) / 2, Y = sb.y0 - clear;
       pos[bossEmp.id] = {
         x: X / (2 * A) + Y - DESK.W / 2,
