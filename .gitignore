@@ -1,0 +1,10 @@
+# نظام التشغيل والمحرر
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# مفيش build ولا تبعيات، بس بنأمن نفسنا
+node_modules/
+dist/
