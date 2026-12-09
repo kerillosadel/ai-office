@@ -32,6 +32,10 @@
   function m(mins) { return now() - mins * 60000; }
 
   var SEED = [
+    /* ---- المدير ---- */
+    { name: 'كيرلس', role: 'المدير', task: 'بيشرف على المكتب كله', st: 'working', team: 'manager', boss: true, palIdx: 4,
+      log: [{ t: m(5), text: 'راجع خطة الشغل الأسبوع' }] },
+
     /* ---- كبار المبرمجين ---- */
     { name: 'Claude Fable 5.2', role: 'سينيور كودنج', task: 'بيراجع كود المشروع كله', st: 'working', team: 'lead', palIdx: 4, log: [{ t: m(8), text: 'راجع ٣ ملفات ولقى مشكلتين' }] },
     { name: 'Claude Opus 5.5', role: 'سينيور كودنج', task: 'بيحل أصعب مشكلة في الكود', st: 'working', team: 'lead', palIdx: 7, log: [] },
@@ -70,7 +74,7 @@
 
   var OFFICE_STAFF = SEED.filter(function (e) { return e.name === 'HR' || e.name === 'IT'; });
 
-  var TEAM_LABEL = { lead: 'كبار المبرمجين', ai: 'وكلاء الكودنج', assist: 'مساعدين', staff: 'فريقك', office: 'قسم المكتب' };
+  var TEAM_LABEL = { manager: 'المدير', lead: 'كبار المبرمجين', ai: 'وكلاء الكودنج', assist: 'مساعدين', staff: 'فريقك', office: 'قسم المكتب' };
 
   var state = load();
   if (state.__dirty) { delete state.__dirty; setTimeout(function () { save(); }, 0); }
@@ -121,6 +125,7 @@
         id: e.id, name: e.name, role: e.role, task: e.task, st: e.st, team: e.team,
         ai: e.team === 'ai' || e.team === 'lead',
         lead: e.team === 'lead',
+        boss: !!e.boss || e.team === 'manager',
         pal: PALETTES[(e.palIdx || 0) % PALETTES.length]
       };
     });
@@ -198,7 +203,7 @@
 
   function focused() {
     var all = enriched();
-    return ui.focus === 'all' ? all : all.filter(function (e) { return e.team === ui.focus; });
+    return ui.focus === 'all' ? all : all.filter(function (e) { return e.team === ui.focus || e.boss; });
   }
 
   function render(opts) {
@@ -211,20 +216,51 @@
     ui.anchors = out.anchors;
     ui.zoneTags = out.zoneTags;
     buildBubbles(emps, out.zoneTags);
+    cacheEmpEls();
     fitView(opts.animate !== false);
+    if(!window.__nofit) fitBubbles();
     renderRoster();
     updateLive();
+  }
+
+
+  function fitBubbles() {
+    var rect = sceneEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var m = 8;
+    for (var it = 0; it < 3; it++) {
+      var bs = $$('.bubble', bubblesEl);
+      if (!bs.length) return;
+      var l = 1e9, t = 1e9, r = -1e9, b = -1e9;
+      bs.forEach(function (el) {
+        var q = el.getBoundingClientRect();
+        l = Math.min(l, q.left - rect.left); t = Math.min(t, q.top - rect.top);
+        r = Math.max(r, q.right - rect.left); b = Math.max(b, q.bottom - rect.top);
+      });
+      var over = Math.max(m - l, m - t, r - (rect.width - m), b - (rect.height - m));
+      if (over <= 0.5) return;
+      var vb = (svg.getAttribute('viewBox') || '0 0 1 1').split(/[ ,]+/).map(Number);
+      var f = Math.max((r - l + m * 2) / rect.width, (b - t + m * 2) / rect.height, 1.02);
+      var cxv = vb[0] + vb[2] / 2, cyv = vb[1] + vb[3] / 2;
+      var nw = vb[2] * f, nh = vb[3] * f;
+      // keep the bubble union centred
+      var bx = (l + r) / 2, by = (t + b) / 2;
+      var shiftX = ((bx - rect.width / 2) / rect.width) * nw;
+      var shiftY = ((by - rect.height / 2) / rect.height) * nh;
+      setViewBox({ x: cxv + shiftX - nw / 2, y: cyv + shiftY - nh / 2, w: nw, h: nh }, false);
+      placeBubbles();
+    }
   }
 
   function buildBubbles(emps, zoneTags) {
     var stageW = sceneEl.getBoundingClientRect().width;
     var visible = ui.focus === 'all' ? emps.length : emps.filter(function (e) { return e.team === ui.focus; }).length;
-    var wide = stageW > 700 && visible <= 8;
+    var wide = (stageW > 700 && visible <= 8);
     var html = '';
     emps.forEach(function (e) {
-      if (ui.focus !== 'all' && e.team !== ui.focus) return;
+      if (ui.focus !== 'all' && e.team !== ui.focus && !e.boss) return;
       var s = st(e.st);
-      html += '<button class="bubble' + (wide ? ' wide' : '') + (e.ai ? ' is-ai' : '') + (e.lead ? ' is-lead' : '') +
+      html += '<button class="bubble' + ((wide || (e.boss && !ui.narrow)) ? ' wide' : '') + (e.boss ? ' boss' : '') + (e.ai ? ' is-ai' : '') + (e.lead ? ' is-lead' : '') +
         '" data-emp="' + e.id + '">' +
         '<span class="row"><i class="bdot" style="background:' + s.color + ';box-shadow:0 0 8px ' + s.color + '"></i>' +
         (e.lead ? '<span class="crown" aria-hidden="true">★</span>' : (e.ai ? '<span class="spark" aria-hidden="true">✦</span>' : '')) +
@@ -238,7 +274,10 @@
     });
     bubblesEl.innerHTML = html;
     var hMax = 0;
-    $$('.bubble', bubblesEl).forEach(function (b) { hMax = Math.max(hMax, b.offsetHeight); });
+    $$('.bubble', bubblesEl).forEach(function (b) {
+      if (b.classList.contains('boss')) return;
+      hMax = Math.max(hMax, b.offsetHeight);
+    });
     ui.bubbleH = hMax || 46;
     placeBubbles();
   }
@@ -259,6 +298,12 @@
     });
   }
 
+  var empEls = {};
+  function cacheEmpEls() {
+    empEls = {};
+    $$('.emp', sceneEl).forEach(function (g) { empEls[g.getAttribute('data-emp')] = g; });
+  }
+
   function placeBubbles() {
     var m = svg.getScreenCTM();
     if (!m) return;
@@ -270,9 +315,29 @@
       el.style.left = (q.x - rect.left).toFixed(1) + 'px';
       el.style.top = (q.y - rect.top).toFixed(1) + 'px';
     }
+    function putBubble(el, x, y) {
+      p.x = x; p.y = y;
+      var q = p.matrixTransform(m);
+      var bs = parseFloat(getComputedStyle(sceneEl).getPropertyValue('--bs')) || 1;
+      var w = el.offsetWidth * bs, h = el.offsetHeight * bs;
+      var left = q.x - rect.left, top = q.y - rect.top - 6;
+      left = Math.min(Math.max(left, w / 2 + 3), Math.max(w / 2 + 3, rect.width - w / 2 - 3));
+      top = Math.max(top, h + 3);
+      el.style.left = left.toFixed(1) + 'px';
+      el.style.top = top.toFixed(1) + 'px';
+    }
     $$('.bubble', bubblesEl).forEach(function (b) {
       var a = ui.anchors[b.getAttribute('data-emp')];
-      if (a) put(b, a.x, a.y);
+      if (a) putBubble(b, a.x, a.y);
+    });
+    // snap every bubble to the same visual gap above its own desk/person, measured from the DOM
+    $$('.bubble', bubblesEl).forEach(function (b) {
+      var id = b.getAttribute('data-emp');
+      var g = empEls[id];
+      if (!g) return;
+      var gr = g.getBoundingClientRect();
+      var top = (gr.top - rect.top) - 3;
+      b.style.top = Math.max(top, 4).toFixed(1) + 'px';
     });
     $$('.zone-tag', bubblesEl).forEach(function (t) {
       for (var i = 0; i < ui.zoneTags.length; i++) {
@@ -304,7 +369,7 @@
       y0 = Math.min(y0, head[1] - 158);
     });
     if (!isFinite(x0)) return { x0: -200, y0: -200, x1: 200, y1: 200 };
-    var leftPad = (lay && lay.narrow) ? 4 : (((lay && lay.aisle) || 0) + 240);
+    var leftPad = (lay && lay.narrow) ? 4 : (((lay && lay.aisle) || 0) + 70);
     return { x0: x0 - leftPad, y0: y0, x1: x1, y1: y1 };
   }
 
@@ -315,16 +380,19 @@
     if (!emps.length) emps = enriched();
     var lay = S.layout(emps, ui.narrow);
     var box = svgBBox(emps, lay);
+    window.__fit = { box: box, bw: box.x1-box.x0, bh: box.y1-box.y0, narrow: ui.narrow, lay: lay };
 
     // fit the desks inside the stage minus screen-pixel padding for the bubbles,
     // then keep the viewBox exactly on the stage aspect so nothing is inflated away
     var bw = Math.max(1, box.x1 - box.x0);
     var bh = Math.max(1, box.y1 - box.y0);
     var sidePadPx = rect.width < 560 ? 34 : 22;
-    var padTopPx = (ui.bubbleH || 46) + 12;
+    var padTopPx = Math.max(ui.bubbleH || 46, 46) + 12;
     var padBotPx = rect.width < 560 ? 16 : 24;
     var k = Math.min((rect.width - sidePadPx * 2) / bw, (rect.height - padTopPx - padBotPx) / bh);
     k = Math.max(k, 0.02);
+    var bs = Math.max(0.7, Math.min(1, k / 0.42));
+    sceneEl.style.setProperty('--bs', bs.toFixed(3));
     var vw = rect.width / k, vh = rect.height / k;
     var cx = (box.x0 + box.x1) / 2;
     var slack = Math.max(0, padTopPx - (rect.height - bh * k) / 2);
@@ -360,7 +428,7 @@
   }
 
   /* ---------- team list (phone-first control view) ---------- */
-  var TEAM_ORDER = ['staff', 'assist', 'ai', 'lead'];
+  var TEAM_ORDER = ['manager', 'staff', 'assist', 'ai', 'lead'];
 
   function renderTeamCards() {
     var host = $('#teamCards');
@@ -772,7 +840,13 @@
       ' |' + probe + ' ownGap=' + Math.round(ownGap) + ' bxdesk=' + deskHits + '(' + deskWorst + ')' + ' overlaps=' + hits + ' worst=' + worst + ' clipped=' + out + (outNames.length ? '(' + outNames.join(',') + ')' : '') +
       ' stage=' + Math.round(sceneEl.getBoundingClientRect().width) + 'x' + Math.round(sceneEl.getBoundingClientRect().height) +
       ' vb=' + (ui.view ? [Math.round(ui.view.w), Math.round(ui.view.h)].join('x') : '?') +
-      ' focus=' + ui.focus + ' bubbles=' + bs.length;
+      ' focus=' + ui.focus + ' bubbles=' + bs.length +
+      ' boss=' + (function () {
+        var b = enriched().filter(function (e) { return e.boss; })[0];
+        if (!b) return 'none';
+        var l = S.layout(focused(), ui.narrow);
+        return JSON.stringify(l.pos[b.id]) + ' anc=' + JSON.stringify(ui.anchors[b.id]) + ' narrow=' + ui.narrow;
+      })();
   }
 
   /* ---------- boot ---------- */
@@ -801,4 +875,111 @@
   setInterval(function () {
     if (ui.sel) { var e = byId(ui.sel); if (e) renderLog(e); }
   }, 60000);
+})();
+
+/* ---------- zoom + pan for the office scene ---------- */
+(function () {
+  var stage = document.getElementById('stage');
+  var scene = stage && stage.querySelector('.scene');
+  var bub = document.getElementById('bubbles');
+  var box = document.getElementById('zoomer');
+  if (!stage || !scene || !bub || !box) return;
+  var MIN = 1, MAX = 3.4;
+  var v = { z: 1, x: 0, y: 0 };
+  var pts = new Map(), startDist = 0, startZ = 1, startMid = null, startPos = null, moved = false;
+
+  function size() { var r = stage.getBoundingClientRect(); return { w: r.width, h: r.height }; }
+  function clamp() {
+    var s = size();
+    v.z = Math.min(MAX, Math.max(MIN, v.z));
+    var cw = s.w * v.z, ch = s.h * v.z;
+    var minX = Math.min(0, s.w - cw), minY = Math.min(0, s.h - ch);
+    v.x = Math.min(0, Math.max(minX, v.x));
+    v.y = Math.min(0, Math.max(minY, v.y));
+    if (v.z <= 1.001) { v.x = 0; v.y = 0; }
+  }
+  function paint() {
+    clamp();
+    var t = 'translate(' + v.x.toFixed(2) + 'px,' + v.y.toFixed(2) + 'px) scale(' + v.z.toFixed(3) + ')';
+    scene.style.transform = t;
+    box.querySelector('[data-z="in"]').disabled = v.z >= MAX - 0.001;
+    box.querySelector('[data-z="out"]').disabled = v.z <= MIN + 0.001;
+  }
+  function zoomAt(nz, px, py) {
+    var s = size();
+    px = (px == null) ? s.w / 2 : px; py = (py == null) ? s.h / 2 : py;
+    nz = Math.min(MAX, Math.max(MIN, nz));
+    v.x = px - (px - v.x) * (nz / v.z);
+    v.y = py - (py - v.y) * (nz / v.z);
+    v.z = nz;
+    paint();
+  }
+  function reset() { v.z = 1; v.x = 0; v.y = 0; paint(); }
+  window.__zoomState = function () { return { z: +v.z.toFixed(3), x: Math.round(v.x), y: Math.round(v.y) }; };
+  window.__zoomTo = function (z, px, py) { zoomAt(z, px, py); };
+
+  box.addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    ev.preventDefault(); ev.stopPropagation();
+    var k = b.getAttribute('data-z');
+    if (k === 'in') zoomAt(v.z * 1.35);
+    else if (k === 'out') zoomAt(v.z / 1.35);
+    else reset();
+  });
+  document.getElementById('zoner').addEventListener('click', function () { reset(); }, true);
+
+  stage.addEventListener('wheel', function (ev) {
+    if (!ev.ctrlKey) return;
+    ev.preventDefault();
+    var r = stage.getBoundingClientRect();
+    zoomAt(v.z * (1 - ev.deltaY * 0.0025), ev.clientX - r.left, ev.clientY - r.top);
+  }, { passive: false });
+
+  function mid() {
+    var a = Array.from(pts.values());
+    return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2,
+             d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) };
+  }
+  stage.addEventListener('pointerdown', function (ev) {
+    if (ev.target.closest('.zoomer') || ev.target.closest('.bubble')) return;
+    var r = stage.getBoundingClientRect();
+    pts.set(ev.pointerId, { x: ev.clientX - r.left, y: ev.clientY - r.top });
+    if (pts.size === 1) { startPos = { x: ev.clientX - r.left - v.x, y: ev.clientY - r.top - v.y }; moved = false; stage.classList.add('dragging'); }
+    else if (pts.size === 2) { var m = mid(); startDist = m.d; startZ = v.z; startMid = { x: m.x, y: m.y, vx: v.x, vy: v.y }; }
+  });
+  stage.addEventListener('pointermove', function (ev) {
+    if (!pts.has(ev.pointerId)) return;
+    var r = stage.getBoundingClientRect();
+    pts.set(ev.pointerId, { x: ev.clientX - r.left, y: ev.clientY - r.top });
+    if (pts.size >= 2 && startDist > 0) {
+      var m = mid(), nz = Math.min(MAX, Math.max(MIN, startZ * (m.d / startDist)));
+      v.x = m.x - (startMid.x - startMid.vx) * (nz / startZ);
+      v.y = m.y - (startMid.y - startMid.vy) * (nz / startZ);
+      v.z = nz; paint(); moved = true;
+    } else if (pts.size === 1 && startPos) {
+      var nx = ev.clientX - r.left - startPos.x, ny = ev.clientY - r.top - startPos.y;
+      if (Math.abs(nx - v.x) > 2 || Math.abs(ny - v.y) > 2) moved = true;
+      v.x = nx; v.y = ny; paint();
+    }
+  });
+  function up(ev) {
+    pts.delete(ev.pointerId);
+    if (pts.size < 2) { startDist = 0; }
+    if (pts.size === 0) stage.classList.remove('dragging');
+  }
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+  stage.addEventListener('dblclick', function (ev) {
+    if (ev.target.closest('.zoomer') || ev.target.closest('.bubble')) return;
+    reset();
+  });
+  var lastTap = 0;
+  stage.addEventListener('touchend', function (ev) {
+    if (ev.target.closest('.zoomer') || ev.target.closest('.bubble')) return;
+    var now = Date.now();
+    if (now - lastTap < 320) reset();
+    lastTap = now;
+  }, { passive: true });
+  window.addEventListener('resize', paint);
+  paint();
 })();

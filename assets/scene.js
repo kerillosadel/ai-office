@@ -275,51 +275,149 @@
     return s;
   }
 
+  var SKINS = ['#f3cea9', '#e9bb92', '#d9a375', '#c2865c', '#a16b45', '#7f5334'];
+  var HAIRCOL = ['#3a2a1e', '#4b3524', '#5d4029', '#2c211a', '#7a5738', '#96714a', '#c2a06a'];
+
+  function lookOf(emp, pal) {
+    var str = (emp.name || 'x') + '|' + (emp.palIdx || 0), seed = 7;
+    for (var i = 0; i < str.length; i++) seed = (seed * 37 + str.charCodeAt(i)) % 99991;
+    function pick(arr, off) { return arr[(seed + (off || 0)) % arr.length]; }
+    var senior = !!emp.lead || !!emp.boss;
+    var over = {
+      'صاصا': { hair: 'bun', glasses: false, beard: false },
+      'سوسو': { hijab: true, glasses: true },
+      'لولو': { hair: 'long', glasses: false },
+      'موظف جديد': { hair: 'curly', glasses: true },
+      'كيرلس': { hair: 'short', beard: true, glasses: false, tie: '#e3bd74' },
+      'HR': { hair: 'bun', glasses: true },
+      'IT': { hair: 'curly', beard: true }
+    }[emp.name] || {};
+    var hair = over.hair || (senior ? pick(['short', 'side'], 1) : pick(['short', 'side', 'curly', 'long', 'bun', 'bald'], 3));
+    return {
+      skin: pick(SKINS, 0),
+      hair: hair,
+      hairCol: pick(HAIRCOL, 2),
+      hijab: !!over.hijab,
+      hijabCol: pick(['#2f5f6b', '#4a3d63', '#6b4a3d'], 5),
+      beard: over.beard != null ? over.beard : (!over.hijab && seed % 3 === 0),
+      glasses: over.glasses != null ? over.glasses : (seed % 2 === 0),
+      senior: senior,
+      tie: over.tie || (emp.boss ? '#e3bd74' : '#8fb6c9'),
+      jacket: emp.boss ? '#15222e' : '#1d2f3d',
+      casual: !senior
+    };
+  }
+
+  function hairPath(style, col, skin) {
+    var o = '';
+    if (style === 'bald') return '';
+    var cap = '<path d="M-17.8,-3.4 A17.8,17.8 0 0 1 17.8,-3.4 C11,-10.4 -11,-10.4 -17.8,-3.4 Z" fill="' + col + '"/>';
+    if (style === 'short') {
+      o += cap;
+      o += '<path d="M-17.4,-4.6 q7,-5.6 15,-3.4 l-1.6,3.4 q-6,-1.6 -12.2,1.6 Z" fill="#fff" opacity=".07"/>';
+    } else if (style === 'side') {
+      o += '<path d="M-18,-3.6 A18,18 0 0 1 18,-3.6 C13,-9.6 -2,-11.6 -18,-3.6 Z" fill="' + col + '"/>';
+      o += '<path d="M-18,-3.6 q8,-5 17,-3 l-3,4 q-7,-1.6 -12,2 Z" fill="' + col + '"/>';
+      o += '<path d="M-14,-6.6 q6,-3 12,-2" stroke="#fff" stroke-width="1.4" opacity=".10" fill="none"/>';
+    } else if (style === 'curly') {
+      var pts = [[-13.6, -6.4], [-8, -10.6], [-1.4, -12.2], [5.4, -11], [11.6, -7.6], [15, -3.4], [-15.4, -3.2]];
+      for (var i = 0; i < pts.length; i++) {
+        o += '<circle cx="' + pts[i][0] + '" cy="' + pts[i][1] + '" r="4.6" fill="' + col + '"/>';
+      }
+      o += cap;
+    } else if (style === 'long') {
+      o += '<path d="M-18.4,-2 C-18.4,10 -16,18 -14,20 L-9,20 C-12,12 -12,4 -11,-1 L11,-1 C12,4 12,12 9,20 L14,20 C16,18 18.4,10 18.4,-2 C18.4,-14 10,-18 0,-18 C-10,-18 -18.4,-14 -18.4,-2 Z" fill="' + col + '"/>';
+      o += '<path d="M-17.6,-3.6 A17.6,17.6 0 0 1 17.6,-3.6 C10,-9.6 -10,-9.6 -17.6,-3.6 Z" fill="' + col + '"/>';
+    } else if (style === 'bun') {
+      o += '<circle cx="0" cy="-19.6" r="7.2" fill="' + col + '"/>';
+      o += '<circle cx="0" cy="-19.6" r="3.6" fill="#000" opacity=".14"/>';
+      o += cap;
+    }
+    return o;
+  }
+
   function personSVG(emp, pal, seatX, seatY) {
     var p = iso(seatX, seatY, 0);
     var sx = p[0], sy = p[1];
-    var skin = pal.skin, skinD = pal.skinDark, shirt = pal.shirt, shirtD = pal.shirtDark, shirtL = pal.shirtLight;
+    var L = lookOf(emp, pal);
+    var skin = L.skin, shirt = pal.shirt, shirtD = pal.shirtDark, shirtL = pal.shirtLight;
     var s = '<g class="person" transform="translate(' + sx.toFixed(1) + ',' + sy.toFixed(1) + ')"><g class="bob">';
 
-    // chair back
-    s += '<rect x="-27" y="-64" width="54" height="52" rx="14" fill="#16262f" opacity=".92"/>';
-    s += '<rect x="-27" y="-64" width="54" height="9" rx="4.5" fill="#20343f" opacity=".92"/>';
-
-    // torso (the desk covers everything below its far edge)
-    s += '<path d="M-21,-8 C-21,-56 -13,-74 0,-74 C13,-74 21,-56 21,-8 Z" fill="' + shirt + '"/>';
-    s += '<path d="M-21,-8 C-21,-56 -13,-74 0,-74 L0,-8 Z" fill="' + shirtL + '" opacity=".45"/>';
-    s += '<path d="M0,-74 C13,-74 21,-56 21,-8 L8,-8 C8,-50 5,-66 0,-74 Z" fill="' + shirtD + '" opacity=".55"/>';
-    // upper arms
-    s += '<path d="M-19,-60 q-7,12 -6,20" stroke="' + shirtD + '" stroke-width="10" stroke-linecap="round" fill="none"/>';
-    s += '<path d="M19,-60 q7,12 6,20" stroke="' + shirt + '" stroke-width="10" stroke-linecap="round" fill="none"/>';
-    if (emp.lead) {
-      s += '<path d="M-11,-77 L0,-56 L11,-77 L5,-79 L0,-72 L-5,-79 Z" fill="#101c26" opacity=".55"/>';
-      s += '<path d="M0,-71 L3.4,-63 L0,-46 L-3.4,-63 Z" fill="#e2c179"/>';
+    /* chair */
+    s += '<rect x="-27" y="-66" width="54" height="54" rx="15" fill="#16262f" opacity=".95"/>';
+    s += '<rect x="-27" y="-66" width="54" height="10" rx="5" fill="#223945" opacity=".95"/>';
+    if (L.senior) {
+      s += '<rect x="-17" y="-80" width="34" height="13" rx="6" fill="#223945"/>';
+      s += '<rect x="-3" y="-72" width="6" height="9" rx="2" fill="#2c4753"/>';
+      s += '<rect x="-27" y="-14" width="54" height="7" rx="3.5" fill="#101c24" opacity=".9"/>';
     }
-    // collar + neck
-    s += '<path d="M-7,-77 q7,6 14,0 l0,5 q-7,5 -14,0 z" fill="' + skinD + '" opacity=".85"/>';
-    s += '<rect x="-6" y="-90" width="12" height="16" rx="4" fill="' + skinD + '"/>';
 
-    // head
-    s += '<g transform="translate(0,-112) scale(1.12)">';
-    if (emp.ai) {
-      s += '<path d="M-19,-2 A19,19 0 0 1 19,-2" stroke="#7fe3ff" stroke-width="3.2" fill="none" opacity=".9"/>';
-      s += '<rect x="-22" y="-4" width="7" height="13" rx="3.5" fill="#7fe3ff" opacity=".95"/>';
-      s += '<rect x="15" y="-4" width="7" height="13" rx="3.5" fill="#7fe3ff" opacity=".95"/>';
-      s += '<path d="M19,4 q8,4 7,11" stroke="#7fe3ff" stroke-width="2.4" fill="none" opacity=".75"/>';
-      s += '<circle cx="26" cy="16" r="2.8" fill="#7fe3ff" opacity=".9"/>';
+    /* torso */
+    s += '<path d="M-23,-6 C-23,-50 -14,-71 0,-71 C14,-71 23,-50 23,-6 Z" fill="' + shirt + '"/>';
+    s += '<path d="M-23,-6 C-23,-50 -14,-71 0,-71 L0,-6 Z" fill="' + shirtL + '" opacity=".35"/>';
+    s += '<path d="M0,-71 C14,-71 23,-50 23,-6 L10,-6 C10,-46 6,-64 0,-71 Z" fill="' + shirtD + '" opacity=".45"/>';
+
+    if (L.senior) {
+      /* jacket + shirt + tie */
+      s += '<path d="M-23,-6 C-23,-50 -14,-71 0,-71 L-7,-64 C-13,-52 -15,-28 -15,-6 Z" fill="' + L.jacket + '"/>';
+      s += '<path d="M23,-6 C23,-50 14,-71 0,-71 L7,-64 C13,-52 15,-28 15,-6 Z" fill="' + L.jacket + '"/>';
+      s += '<path d="M-7,-64 L0,-52 L7,-64 L3,-69 L-3,-69 Z" fill="#eef5f8"/>';
+      s += '<path d="M0,-53 L3.2,-46 L0,-30 L-3.2,-46 Z" fill="' + L.tie + '"/>';
+      s += '<path d="M-15,-6 L-15,-40 C-15,-52 -11,-60 -7,-64 L-4,-58 C-9,-50 -10,-28 -10,-6 Z" fill="' + L.jacket +
+        '" opacity=".55"/>';
+      s += '<circle cx="-4" cy="-36" r="1.3" fill="#0c151c" opacity=".5"/>';
+      s += '<circle cx="-4" cy="-24" r="1.3" fill="#0c151c" opacity=".5"/>';
+    } else {
+      /* casual: hoodie collar */
+      s += '<ellipse cx="0" cy="-70" rx="15" ry="7.5" fill="' + shirtD + '"/>';
+      s += '<path d="M-6,-66 q2,8 0,14" stroke="' + shirtL + '" stroke-width="1.6" fill="none" opacity=".7"/>';
+      s += '<path d="M6,-66 q-2,8 0,14" stroke="' + shirtL + '" stroke-width="1.6" fill="none" opacity=".7"/>';
     }
-    s += hairSVG(pal.hairStyle, pal.hair);
+
+    /* arms */
+    s += '<path d="M-20,-58 q-8,14 -7,26" stroke="' + (L.senior ? L.jacket : shirtD) + '" stroke-width="10.5" stroke-linecap="round" fill="none"/>';
+    s += '<path d="M20,-58 q8,14 7,26" stroke="' + (L.senior ? L.jacket : shirt) + '" stroke-width="10.5" stroke-linecap="round" fill="none"/>';
+
+    /* neck */
+    s += '<rect x="-6.6" y="-93" width="13.2" height="20" rx="5" fill="' + skin + '"/>';
+    s += '<path d="M-6.6,-93 h13.2 v5 h-13.2 z" fill="#000" opacity=".16"/>';
+
+    /* head */
+    s += '<g transform="translate(0,-113)">';
+    s += '<circle cx="-17.6" cy="3" r="4.2" fill="' + skin + '"/><circle cx="17.6" cy="3" r="4.2" fill="' + skin + '"/>';
     s += '<circle cx="0" cy="0" r="18" fill="' + skin + '"/>';
-    s += '<path d="M0,18 A18,18 0 0 0 17.6,4.4 L17.6,0 L0,0 Z" fill="' + skinD + '" opacity=".26"/>';
-    if (pal.hairStyle !== 'curly') s += hairSVG(pal.hairStyle, pal.hair);
-    s += '<circle cx="-6.2" cy="1.5" r="2" fill="#20303a"/>';
-    s += '<circle cx="6.2" cy="1.5" r="2" fill="#20303a"/>';
-    s += '<path d="M-4.6,7.6 q4.6,3.6 9.2,0" stroke="#8a4f3c" stroke-width="1.7" fill="none" stroke-linecap="round"/>';
-    if (pal.glasses) {
-      s += '<g stroke="#25333c" stroke-width="1.5" fill="none" opacity=".85">' +
-        '<circle cx="-6.2" cy="1.5" r="5"/><circle cx="6.2" cy="1.5" r="5"/>' +
-        '<path d="M-1.2,1.5 h2.4"/><path d="M-11.2,0.6 l-4.6,-1.2"/><path d="M11.2,0.6 l4.6,-1.2"/></g>';
+    s += '<path d="M0,18 A18,18 0 0 0 17.4,4.6 L17.4,0 L0,0 Z" fill="#000" opacity=".10"/>';
+    if (L.hijab) {
+      s += '<path d="M0,-19.5 C-13,-19.5 -20,-11 -20,1 C-20,12 -14,20 -8,23 L8,23 C14,20 20,12 20,1 C20,-11 13,-19.5 0,-19.5 Z" fill="' + L.hijabCol + '"/>';
+      s += '<path d="M-11.5,-9 C-13.5,-2 -13.5,6 -10,13 C-6,17 6,17 10,13 C13.5,6 13.5,-2 11.5,-9 C8,-15 -8,-15 -11.5,-9 Z" fill="' + skin + '"/>';
+      s += '<path d="M-11.5,-9 C-8,-15 8,-15 11.5,-9 L11.5,-6 C6,-11 -6,-11 -11.5,-6 Z" fill="#000" opacity=".13"/>';
+      s += '<path d="M-16,14 q16,10 32,0 l0,9 q-16,8 -32,0 Z" fill="' + L.hijabCol + '" opacity=".9"/>';
+    } else {
+      s += hairPath(L.hair, L.hairCol, skin);
+    }
+    /* face */
+    s += '<ellipse cx="-6.4" cy="1.6" rx="2.1" ry="2.4" fill="#20303a"/>';
+    s += '<ellipse cx="6.4" cy="1.6" rx="2.1" ry="2.4" fill="#20303a"/>';
+    s += '<circle cx="-5.7" cy="0.8" r=".75" fill="#fff" opacity=".8"/>';
+    s += '<circle cx="7.1" cy="0.8" r=".75" fill="#fff" opacity=".8"/>';
+    s += '<path d="M-9.6,-4.4 q3.2,-1.8 6.4,-.3" stroke="' + L.hairCol + '" stroke-width="1.5" fill="none" stroke-linecap="round" opacity=".85"/>';
+    s += '<path d="M3.2,-4.7 q3.2,-1.5 6.4,.3" stroke="' + L.hairCol + '" stroke-width="1.5" fill="none" stroke-linecap="round" opacity=".85"/>';
+    s += '<path d="M0,2.2 q1.4,2.6 0,3.6" stroke="#000" stroke-width="1.1" fill="none" opacity=".18"/>';
+    s += '<path d="M-4.8,8.4 q4.8,3.6 9.6,0" stroke="#8a4f3c" stroke-width="1.7" fill="none" stroke-linecap="round"/>';
+    if (L.beard) {
+      s += '<path d="M-11.4,6 C-11.4,13 -6,17 0,17 C6,17 11.4,13 11.4,6 C8.4,10.4 4.4,12 0,12 C-4.4,12 -8.4,10.4 -11.4,6 Z" fill="' + L.hairCol + '" opacity=".8"/>';
+    }
+    if (L.glasses) {
+      s += '<g stroke="#25333c" stroke-width="1.5" fill="none" opacity=".9">' +
+        '<rect x="-11.4" y="-1.6" width="9.6" height="7" rx="2.6"/><rect x="1.8" y="-1.6" width="9.6" height="7" rx="2.6"/>' +
+        '<path d="M-1.8,1.6 h3.6"/><path d="M-11.4,0.6 l-4.8,-1.4"/><path d="M11.4,0.6 l4.8,-1.4"/></g>';
+    }
+    if (emp.ai) {
+      s += '<path d="M-17.6,-2 A17.6,17.6 0 0 1 17.6,-2" stroke="#7fe3ff" stroke-width="3" fill="none" opacity=".85"/>';
+      s += '<rect x="-21" y="-3" width="7.6" height="13" rx="3.8" fill="#7fe3ff" opacity=".95"/>';
+      s += '<rect x="13.4" y="-3" width="7.6" height="13" rx="3.8" fill="#7fe3ff" opacity=".95"/>';
+      s += '<path d="M17.4,7 q8,4 7,11" stroke="#7fe3ff" stroke-width="2.2" fill="none" opacity=".7"/>';
+      s += '<circle cx="24.4" cy="18" r="2.6" fill="#7fe3ff" opacity=".9"/>';
     }
     s += '</g></g></g>';
     return s;
@@ -337,8 +435,9 @@
 
   /* ---------- layout ---------- */
 
-  var SX_WIDE = 112, SY_WIDE = 124;
-  var SX_NARROW = 104, SY_NARROW = 132;
+  var PS = 0.80;                                     // avatar scale about its seat
+  var SX_WIDE = 160, SY_WIDE = 230;
+  var SX_NARROW = 104, SY_NARROW = 260;
 
   function cell(row, col, cols, SX, SY) {
     var off = 0;
@@ -368,7 +467,7 @@
   function layout(employees, narrow) {
     var SX = narrow ? SX_NARROW : SX_WIDE;
     var SY = narrow ? SY_NARROW : SY_WIDE;
-    var aisle = narrow ? 104 : 156;
+    var aisle = narrow ? 96 : 128;
 
     // how many desks fit in one row of each zone
     var perRowMax = 1;
@@ -392,8 +491,34 @@
       });
       var rows = Math.ceil(list.length / perRow);
       zones.push({ team: g.team, label: g.label, rect: zoneRect(list, pos, aisle) });
-      row += rows + (narrow ? 0.85 : 1.15);
+      row += rows + (narrow ? 0.55 : 0.5);
     });
+
+    // the manager gets his own band: centred over the floor, one clear desk-height above the
+    // topmost desk of the staff grid, so no desk, plate or bubble of anyone else comes near it
+    var bossEmp = employees.filter(function (e) { return e.boss || e.team === 'manager'; })[0];
+    if (bossEmp) {
+      var sb = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+      employees.forEach(function (e) {
+        if (e === bossEmp) return;
+        var p = pos[e.id];
+        if (!p) return;
+        [[p.x - 8, p.y - 40], [p.x + DESK.W + 36, p.y - 40],
+         [p.x - 8, p.y + DESK.D + 22], [p.x + DESK.W + 36, p.y + DESK.D + 22]].forEach(function (q) {
+          var s2 = iso(q[0], q[1], 0);
+          sb.x0 = Math.min(sb.x0, s2[0]); sb.x1 = Math.max(sb.x1, s2[0]);
+          sb.y0 = Math.min(sb.y0, s2[1]); sb.y1 = Math.max(sb.y1, s2[1]);
+        });
+      });
+      if (!isFinite(sb.x0)) sb = { x0: -160, y0: -160, x1: 160, y1: 160 };
+      var clear = 340;                                   // clear band, in projected units
+      var X = (sb.x0 + sb.x1) / 2, Y = sb.y0 - clear;
+      pos[bossEmp.id] = {
+        x: X / (2 * A) + Y - DESK.W / 2,
+        y: Y - X / (2 * A) - DESK.D / 2
+      };
+      zones.unshift({ team: 'manager', label: 'المدير', rect: zoneRect([bossEmp], pos, 40) });
+    }
 
     var bb = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
     employees.forEach(function (e) {
@@ -409,6 +534,7 @@
 
   /* ---------- office sections ---------- */
   var ZONE_TINT = {
+    manager: { fill: 'matLeadG', edge: 'rgba(255,214,140,.75)', tile: 'rgba(255,214,140,.14)', wall: '#4a3413', wallTop: '#7a5a24' },
     lead: { fill: 'matLeadG', edge: 'rgba(240,192,112,.55)', tile: 'rgba(240,192,112,.10)', wall: '#3a2c14', wallTop: '#5a4522' },
     ai: { fill: 'matAiG', edge: 'rgba(142,197,255,.45)', tile: 'rgba(142,197,255,.10)', wall: '#12303f', wallTop: '#1d4a60' },
     assist: { fill: 'matAsG', edge: 'rgba(190,220,140,.42)', tile: 'rgba(190,220,140,.09)', wall: '#26301a', wallTop: '#3c4a28' },
@@ -507,16 +633,39 @@
       var p = lay.pos[e.id];
       var pal = e.pal || {};
       var seatX = p.x + DESK.W / 2 - 4, seatY = p.y - 24;
+      var boss = e.boss || e.team === 'manager';
+      var cc = iso(p.x + DESK.W / 2, p.y + DESK.D / 2, 0);
+      if (boss) s += '<g transform="translate(' + cc[0].toFixed(1) + ',' + cc[1].toFixed(1) + ') scale(1.16) translate(' +
+        (-cc[0]).toFixed(1) + ',' + (-cc[1]).toFixed(1) + ')">';
       s += '<g class="emp" data-emp="' + e.id + '" style="cursor:pointer">';
-      s += personSVG(e, pal, seatX, seatY);
-      s += deskBody(e, p, i);
-      s += personArms(e, pal, seatX, seatY);
+      var sa = iso(seatX, seatY, 0);
+      var psc = 'translate(' + sa[0].toFixed(1) + ',' + sa[1].toFixed(1) + ') scale(' + PS +
+        ') translate(' + (-sa[0]).toFixed(1) + ',' + (-sa[1]).toFixed(1) + ')';
+      s += '<g transform="' + psc + '">' + personSVG(e, pal, seatX, seatY) + '</g>';
+      s += '<g class="desk">' + deskBody(e, p, i) + '</g>';
+      s += '<g transform="' + psc + '">' + personArms(e, pal, seatX, seatY) + '</g>';
       s += '</g>';
+      if (boss) s += '</g>';
+      if (boss) {
+        var np = iso(p.x + DESK.W / 2, p.y + DESK.D + 10, 0);
+        var pw = 132, ph = 28;
+        s += '<g class="nameplate" pointer-events="none">' +
+          '<rect x="' + (np[0] - pw / 2).toFixed(1) + '" y="' + (np[1] - ph / 2).toFixed(1) + '" width="' + pw +
+          '" height="' + ph + '" rx="8" fill="rgba(6,18,24,.92)" stroke="rgba(255,214,140,.65)"/>' +
+          '<text x="' + np[0].toFixed(1) + '" y="' + (np[1] + 5).toFixed(1) +
+          '" text-anchor="middle" font-size="13" font-weight="700" fill="#ffd68c" style="font-family:inherit">كيرلس — المدير</text></g>';
+      }
       var a = iso(seatX, seatY, 0);
-      anchors[e.id] = { x: a[0], y: a[1] - 152 };
+      if (boss) {
+        var hx = cc[0] + 1.16 * (a[0] - cc[0]);
+        var hy = cc[1] + 1.16 * ((a[1] - 113) - cc[1]);
+        anchors[e.id] = { x: hx, y: hy - 6 };
+      } else {
+        anchors[e.id] = { x: a[0], y: a[1] - 119 };
+      }
     });
 
-    var zoneTags = lay.zones.map(function (z) {
+    var zoneTags = lay.zones.filter(function (z) { return z.team !== 'manager'; }).map(function (z) {
       var r = z.rect;
       var cs = [iso(r.x0, r.y0, 0), iso(r.x1, r.y0, 0), iso(r.x0, r.y1, 0), iso(r.x1, r.y1, 0)];
       var sx0 = Math.min(cs[0][0], cs[1][0], cs[2][0], cs[3][0]);
