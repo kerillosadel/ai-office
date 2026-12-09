@@ -29,12 +29,17 @@
     </div>
   </header>
 
+  <div class="views" id="views" role="tablist" aria-label="عرض المكتب">
+    <button type="button" data-tab="office" aria-pressed="true">المكتب</button>
+    <button type="button" data-tab="team" aria-pressed="false">الفريق</button>
+  </div>
+
   <div class="zoner" id="zoner" role="tablist" aria-label="أقسام المكتب">
-    <button type="button" data-focus="staff" aria-pressed="false">فريقك</button>
-    <button type="button" data-focus="assist" aria-pressed="false">مساعدين</button>
-    <button type="button" data-focus="ai" aria-pressed="false">وكلاء الكودنج</button>
-    <button type="button" data-focus="lead" aria-pressed="false">كبار المبرمجين</button>
-    <button type="button" data-focus="all" aria-pressed="true">الكل</button>
+    <button type="button" data-focus="staff" aria-pressed="false"><span class="full">فريقك</span><span class="short">فريقك</span></button>
+    <button type="button" data-focus="assist" aria-pressed="false"><span class="full">مساعدين</span><span class="short">مساعدين</span></button>
+    <button type="button" data-focus="ai" aria-pressed="false"><span class="full">وكلاء الكودنج</span><span class="short">وكلاء</span></button>
+    <button type="button" data-focus="lead" aria-pressed="false"><span class="full">كبار المبرمجين</span><span class="short">كبار</span></button>
+    <button type="button" data-focus="all" aria-pressed="true"><span class="full">الكل</span><span class="short">الكل</span></button>
   </div>
 
   <main class="stage" id="stage">
@@ -43,6 +48,10 @@
       <div class="bubbles" id="bubbles"></div>
     </div>
   </main>
+
+  <section class="teamview" id="teamview" aria-label="فريقك">
+    <div class="teamcards" id="teamCards"></div>
+  </section>
 
   <footer class="dock">
     <button class="dock-btn" id="teamBtn" type="button">
@@ -118,6 +127,8 @@
     <span class="save-note" id="saveNote">بيتحفظ لوحده على الجهاز ده</span>
   </div>
 </div>
+
+<button class="fab" id="fab" type="button" data-add="1">＋ إضافة موظف</button>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
