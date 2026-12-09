@@ -65,7 +65,7 @@
   var TEAM_LABEL = { lead: 'كبار المبرمجين', ai: 'وكلاء الكودنج', assist: 'مساعدين', staff: 'فريقك' };
 
   var state = load();
-  var ui = { sel: null, focus: 'all', narrow: false, view: null, anchors: {}, zoneTags: [], armed: null };
+  var ui = { sel: null, focus: 'all', narrow: false, tab: 'office', view: null, anchors: {}, zoneTags: [], armed: null };
   var saveOk = true;
 
   /* ---------- helpers ---------- */
@@ -154,6 +154,7 @@
       var note = $('#saveNote');
       if (note) note.textContent = 'المتصفح مش بيسمح بالحفظ هنا';
     }
+    if (typeof renderTeamCards === 'function') renderTeamCards();
   }
 
   /* ---------- toast ---------- */
@@ -178,6 +179,8 @@
 
   function render(opts) {
     opts = opts || {};
+    renderTeamCards();
+    if (ui.tab !== 'office') { updateLive(); return; }
     var emps = focused();
     var lay = S.layout(emps, ui.narrow);
     var out = S.build(svg, emps, lay);
@@ -330,6 +333,54 @@
       else animRaf = null;
     }
     animRaf = requestAnimationFrame(step);
+  }
+
+  /* ---------- team list (phone-first control view) ---------- */
+  var TEAM_ORDER = ['staff', 'assist', 'ai', 'lead'];
+
+  function renderTeamCards() {
+    var host = $('#teamCards');
+    if (!host) return;
+    var all = enriched();
+    var html = '';
+    TEAM_ORDER.forEach(function (team) {
+      var list = all.filter(function (e) { return (e.team || 'staff') === team; });
+      if (!list.length) return;
+      html += '<section class="tgroup"><h3><span>' + esc(TEAM_LABEL[team]) + '</span><i>' + toAr(list.length) + '</i></h3>';
+      list.forEach(function (e) {
+        var s = st(e.st);
+        html += '<button class="tcard" type="button" data-emp="' + e.id + '">' +
+          '<i class="tdot" style="background:' + s.color + '"></i>' +
+          '<span class="tmain">' +
+            '<span class="tname">' + esc(e.name || 'بدون اسم') + '</span>' +
+            (e.role ? '<span class="trole">' + esc(e.role) + '</span>' : '') +
+            '<span class="ttask">' + esc(e.task || 'مفيش مهمة') + '</span>' +
+          '</span>' +
+          '<span class="tstate">' + esc(s.label) + '</span>' +
+          '<span class="tchev" aria-hidden="true">‹</span>' +
+        '</button>';
+      });
+      html += '</section>';
+    });
+    if (!html) html = '<p class="tempty">مفيش حد في المكتب لسه. اضغط «إضافة موظف» تحت.</p>';
+    host.innerHTML = html;
+  }
+
+  function setTab(tab) {
+    if (tab !== 'office' && tab !== 'team') return;
+    ui.tab = tab;
+    document.body.classList.toggle('view-office', tab === 'office');
+    document.body.classList.toggle('view-team', tab === 'team');
+    $$('#views button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === tab));
+    });
+    if (tab === 'office') {
+      render({ animate: false });
+      requestAnimationFrame(function () { fitView(false); });
+    } else {
+      renderTeamCards();
+      updateLive();
+    }
   }
 
   /* ---------- roster / header ---------- */
@@ -487,7 +538,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener('click', function (ev) {
-    var t = ev.target.closest ? ev.target.closest('[data-emp],[data-add],[data-focus],[data-state]') : null;
+    var t = ev.target.closest ? ev.target.closest('[data-emp],[data-add],[data-focus],[data-state],[data-tab]') : null;
     if (!t) return;
     if (t.hasAttribute('data-add')) { addEmployee(); return; }
     if (t.hasAttribute('data-state')) {
@@ -505,6 +556,7 @@
       }
       return;
     }
+    if (t.hasAttribute('data-tab')) { setTab(t.getAttribute('data-tab')); return; }
     if (t.hasAttribute('data-focus')) {
       ui.focus = t.getAttribute('data-focus');
       $$('#zoner button').forEach(function (b) {
@@ -704,6 +756,11 @@
   var qFocus = (location.search.match(/[?&]focus=([a-z]+)/) || [])[1];
   if (qFocus && ['staff', 'assist', 'ai', 'lead', 'all'].indexOf(qFocus) >= 0) ui.focus = qFocus;
   ui.narrow = sceneEl.getBoundingClientRect().width < 820;
+  ui.tab = ui.narrow ? 'team' : 'office';
+  document.body.classList.add(ui.tab === 'team' ? 'view-team' : 'view-office');
+  $$('#views button').forEach(function (b) {
+    b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === ui.tab));
+  });
   // on a phone, open on his own team so the desks are big enough to read
   if (ui.narrow && state.employees.length > 8) {
     ui.focus = 'staff';
