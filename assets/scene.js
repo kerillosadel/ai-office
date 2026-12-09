@@ -126,6 +126,9 @@
       '<linearGradient id="matAsG" x1="0" y1="0" x2="1" y2="1">' +
       '<stop offset="0" stop-color="#f0c070" stop-opacity="0.06"/><stop offset="1" stop-color="#f0c070" stop-opacity="0.012"/>' +
       '</linearGradient>' +
+      '<linearGradient id="matOfG" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="#c9a8ff" stop-opacity="0.08"/><stop offset="1" stop-color="#c9a8ff" stop-opacity="0.015"/>' +
+      '</linearGradient>' +
       '<filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>' +
       '<clipPath id="floorClip"><rect x="-3000" y="' + WALL_Y + '" width="6000" height="4000"/></clipPath>' +
       '</defs>';
@@ -404,6 +407,65 @@
     return { pos: pos, cols: perRowMax, bbox: bb, zones: zones, aisle: aisle, narrow: !!narrow };
   }
 
+  /* ---------- office sections ---------- */
+  var ZONE_TINT = {
+    lead: { fill: 'matLeadG', edge: 'rgba(240,192,112,.55)', tile: 'rgba(240,192,112,.10)', wall: '#3a2c14', wallTop: '#5a4522' },
+    ai: { fill: 'matAiG', edge: 'rgba(142,197,255,.45)', tile: 'rgba(142,197,255,.10)', wall: '#12303f', wallTop: '#1d4a60' },
+    assist: { fill: 'matAsG', edge: 'rgba(190,220,140,.42)', tile: 'rgba(190,220,140,.09)', wall: '#26301a', wallTop: '#3c4a28' },
+    staff: { fill: 'matG', edge: 'rgba(94,240,220,.48)', tile: 'rgba(94,240,220,.09)', wall: '#0d3a41', wallTop: '#175a62' }
+  };
+
+  // a low partition wall running along +x at a fixed y
+  function lowWall(xa, xb, y, h, t, col, top) {
+    if (xb - xa < 8) return '';
+    var o = '';
+    o += '<polygon points="' + P(xa, y, h) + ' ' + P(xb, y, h) + ' ' + P(xb, y + t, h) + ' ' + P(xa, y + t, h) +
+      '" fill="' + top + '"/>';
+    o += '<polygon points="' + P(xa, y + t, h) + ' ' + P(xb, y + t, h) + ' ' + P(xb, y + t, 0) + ' ' + P(xa, y + t, 0) +
+      '" fill="' + col + '"/>';
+    return o;
+  }
+
+  // one section of the floor: tiled rug, raised edge, low partition at the back with a walkway gap
+  function zonePlate(z) {
+    var r = z.rect, t = ZONE_TINT[z.team] || ZONE_TINT.staff;
+    var o = '<g class="zone-plate ' + z.team + '">';
+    var pts = [P(r.x0, r.y0, 0.4), P(r.x1, r.y0, 0.4), P(r.x1, r.y1, 0.4), P(r.x0, r.y1, 0.4)].join(' ');
+    o += '<polygon points="' + pts + '" fill="url(#' + t.fill + ')"/>';
+
+    // tile seams so each area reads as its own flooring
+    var step = 74, i;
+    for (i = r.x0 + step; i < r.x1 - 10; i += step) {
+      o += '<line x1="' + iso(i, r.y0, 0.4)[0].toFixed(1) + '" y1="' + iso(i, r.y0, 0.4)[1].toFixed(1) +
+        '" x2="' + iso(i, r.y1, 0.4)[0].toFixed(1) + '" y2="' + iso(i, r.y1, 0.4)[1].toFixed(1) +
+        '" stroke="' + t.tile + '" stroke-width="1"/>';
+    }
+    for (i = r.y0 + step; i < r.y1 - 10; i += step) {
+      o += '<line x1="' + iso(r.x0, i, 0.4)[0].toFixed(1) + '" y1="' + iso(r.x0, i, 0.4)[1].toFixed(1) +
+        '" x2="' + iso(r.x1, i, 0.4)[0].toFixed(1) + '" y2="' + iso(r.x1, i, 0.4)[1].toFixed(1) +
+        '" stroke="' + t.tile + '" stroke-width="1"/>';
+    }
+
+    // solid edge + the two visible faces of a low platform
+    o += '<polygon points="' + pts + '" fill="none" stroke="' + t.edge + '" stroke-width="2"/>';
+    o += '<polygon points="' + P(r.x0, r.y1, 0.4) + ' ' + P(r.x1, r.y1, 0.4) + ' ' + P(r.x1, r.y1, -7) + ' ' + P(r.x0, r.y1, -7) +
+      '" fill="#07202a" opacity=".55"/>';
+    o += '<polygon points="' + P(r.x1, r.y1, 0.4) + ' ' + P(r.x1, r.y0, 0.4) + ' ' + P(r.x1, r.y0, -7) + ' ' + P(r.x1, r.y1, -7) +
+      '" fill="#04161d" opacity=".55"/>';
+
+    // partition wall behind the area, with a gap in the middle for the walkway
+    var mid = (r.x0 + r.x1) / 2, gap = 96;
+    o += lowWall(r.x0 + 6, mid - gap / 2, r.y0 - 10, 38, 10, t.wall, t.wallTop);
+    o += lowWall(mid + gap / 2, r.x1 - 6, r.y0 - 10, 38, 10, t.wall, t.wallTop);
+    // short return walls at both ends
+    o += '<polygon points="' + P(r.x0 + 6, r.y0 - 10, 38) + ' ' + P(r.x0 + 6, r.y0 + 40, 38) + ' ' + P(r.x0 + 6, r.y0 + 40, 0) + ' ' + P(r.x0 + 6, r.y0 - 10, 0) +
+      '" fill="' + t.wall + '"/>';
+    o += '<polygon points="' + P(r.x0 + 6, r.y0 - 10, 38) + ' ' + P(r.x0 + 6, r.y0 + 40, 38) + ' ' + P(r.x0 + 16, r.y0 + 40, 38) + ' ' + P(r.x0 + 16, r.y0 - 10, 38) +
+      '" fill="' + t.wallTop + '"/>';
+    o += '</g>';
+    return o;
+  }
+
   /* ---------- build ---------- */
 
   function build(svg, employees, lay) {
@@ -414,14 +476,7 @@
 
     var s = room(lay);
 
-    lay.zones.forEach(function (z) {
-      var r = z.rect;
-      var pts = [P(r.x0, r.y0, 0.4), P(r.x1, r.y0, 0.4), P(r.x1, r.y1, 0.4), P(r.x0, r.y1, 0.4)].join(' ');
-      var fill = z.team === 'ai' ? 'matAiG' : z.team === 'assist' ? 'matAsG' : z.team === 'lead' ? 'matLeadG' : 'matG';
-      var stroke = z.team === 'ai' ? 'rgba(142,197,255,.18)' : z.team === 'assist' ? 'rgba(190,220,140,.18)' : z.team === 'lead' ? 'rgba(240,192,112,.30)' : 'rgba(94,240,220,.18)';
-      s += '<polygon points="' + pts + '" fill="url(#' + fill + ')" stroke="' + stroke +
-        '" stroke-width="1.4" stroke-dasharray="9 7"/>';
-    });
+    lay.zones.forEach(function (z) { s += zonePlate(z); });
 
     if (lay.zones.length) {
       var z0 = lay.zones[0].rect;

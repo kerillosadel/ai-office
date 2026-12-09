@@ -52,6 +52,12 @@
     { name: 'Muse', role: 'مساعد ذكي', task: 'مستني شغل', st: 'idle', team: 'assist', palIdx: 2, log: [] },
     { name: 'Dot', role: 'مساعد شخصي', task: 'بيرتّب يومك', st: 'idle', team: 'assist', palIdx: 7, log: [] },
 
+    /* ---- قسم المكتب ---- */
+    { name: 'HR', role: 'موارد بشرية', task: 'بيراجع طلبات الإجازة والمرتبات', st: 'working', team: 'assist', palIdx: 8,
+      log: [{ t: m(35), text: 'خلّص مقابلات وظيفة المصمم' }] },
+    { name: 'IT', role: 'تكنولوجيا المعلومات', task: 'بيظبط الشبكة والنسخ الاحتياطي', st: 'working', team: 'assist', palIdx: 0,
+      log: [{ t: m(18), text: 'ظبّط النسخ الاحتياطي الأسبوعي' }] },
+
     /* ---- فريقك ---- */
     { name: 'صاصا', role: 'الكتابة والعروض', task: 'بيكتب عرض مكتب الفريق', st: 'working', team: 'staff', palIdx: 1,
       log: [{ t: m(12), text: 'سلّم مسودة العرض الأول' }, { t: m(95), text: 'رتّب ملفات الشغل' }] },
@@ -62,9 +68,12 @@
     { name: 'موظف جديد', role: 'لسه من غير تخصص', task: 'مستني أول مهمة', st: 'idle', team: 'staff', palIdx: 3, log: [] }
   ];
 
-  var TEAM_LABEL = { lead: 'كبار المبرمجين', ai: 'وكلاء الكودنج', assist: 'مساعدين', staff: 'فريقك' };
+  var OFFICE_STAFF = SEED.filter(function (e) { return e.name === 'HR' || e.name === 'IT'; });
+
+  var TEAM_LABEL = { lead: 'كبار المبرمجين', ai: 'وكلاء الكودنج', assist: 'مساعدين', staff: 'فريقك', office: 'قسم المكتب' };
 
   var state = load();
+  if (state.__dirty) { delete state.__dirty; setTimeout(function () { save(); }, 0); }
   var ui = { sel: null, focus: 'all', narrow: false, tab: 'office', view: null, anchors: {}, zoneTags: [], armed: null };
   var saveOk = true;
 
@@ -140,6 +149,21 @@
         if (!e.log) e.log = [];
         if (!e.team) e.team = 'staff';
       });
+      d.employees.forEach(function (e) { if (e.team === 'office') e.team = 'assist'; });
+      if (!d.v2) {
+        var have = d.employees.some(function (e) { return e.name === 'HR'; }) &&
+                   d.employees.some(function (e) { return e.name === 'IT'; });
+        if (!have) {
+          OFFICE_STAFF.forEach(function (e) {
+            d.employees.push({
+              id: uid(), name: e.name, role: e.role, task: e.task, st: e.st, team: e.team,
+              palIdx: e.palIdx, log: (e.log || []).slice()
+            });
+          });
+        }
+        d.v2 = 1;
+        d.__dirty = true;
+      }
       return d;
     } catch (err) {
       saveOk = false;
@@ -346,7 +370,7 @@
     TEAM_ORDER.forEach(function (team) {
       var list = all.filter(function (e) { return (e.team || 'staff') === team; });
       if (!list.length) return;
-      html += '<section class="tgroup"><h3><span>' + esc(TEAM_LABEL[team]) + '</span><i>' + toAr(list.length) + '</i></h3>';
+      html += '<section class="tgroup" data-team="' + team + '"><h3><span>' + esc(TEAM_LABEL[team]) + '</span><i>' + toAr(list.length) + '</i></h3>';
       list.forEach(function (e) {
         var s = st(e.st);
         html += '<button class="tcard" type="button" data-emp="' + e.id + '">' +
@@ -756,7 +780,7 @@
   var qFocus = (location.search.match(/[?&]focus=([a-z]+)/) || [])[1];
   if (qFocus && ['staff', 'assist', 'ai', 'lead', 'all'].indexOf(qFocus) >= 0) ui.focus = qFocus;
   ui.narrow = sceneEl.getBoundingClientRect().width < 820;
-  ui.tab = ui.narrow ? 'team' : 'office';
+  ui.tab = 'office';
   document.body.classList.add(ui.tab === 'team' ? 'view-team' : 'view-office');
   $$('#views button').forEach(function (b) {
     b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === ui.tab));

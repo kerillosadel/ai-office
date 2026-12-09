@@ -39,7 +39,7 @@ svg{display:block}
   width:100%;
   overflow:hidden;
   display:grid;
-  grid-template-rows:auto auto 1fr auto;
+  grid-template-rows:auto auto auto 1fr auto;
   grid-template-columns:minmax(0,1fr);
   position:relative;
   z-index:1;
@@ -131,7 +131,7 @@ svg{display:block}
 }
 
 /* ---------- stage ---------- */
-.stage{position:relative;min-height:0;min-width:0;overflow:hidden}
+.stage{position:relative;min-height:0;min-width:0;overflow:hidden;grid-row:4}
 .scene{position:absolute;inset:0}
 #office{width:100%;height:100%}
 .bubbles{position:absolute;inset:0;pointer-events:none}
@@ -170,6 +170,9 @@ svg{display:block}
 .bdot{width:6px;height:6px;border-radius:50%;flex:none}
 .bname{font-size:10.5px;font-weight:800;letter-spacing:0;max-width:92px;overflow-wrap:anywhere;line-height:1.2}
 .bstate{font-size:9px;font-weight:700;color:var(--dim);opacity:.85;white-space:nowrap}
+.bubble:not(.wide) .bstate{display:none}
+.bubble:not(.wide) .bname{font-size:9.5px;max-width:84px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bubble:not(.wide){padding:4px 8px 5px}
 .spark{font-size:10px;color:#7fe3ff;opacity:.9;line-height:1}
 .btask{
   font-size:9.5px;font-weight:500;color:#9fc0c4;margin-top:1px;
@@ -178,6 +181,7 @@ svg{display:block}
 }
 .bubble.wide .btask{display:block}
 .zone-tag.staff{color:#8fe4d6}
+.zone-tag.office{color:#cbb0ff;border-color:rgba(200,168,255,.3)}
 .zone-tag.lead{color:#f0c070;border-color:rgba(240,192,112,.4)}
 .zone-tag.assist{color:#c9dda0;border-color:rgba(190,220,140,.32)}
 .bubble.is-ai{border-color:rgba(126,190,255,.26)}
@@ -200,7 +204,7 @@ svg{display:block}
 
 /* ---------- dock ---------- */
 .dock{
-  min-width:0;
+  grid-row:5;min-width:0;
   display:flex;align-items:center;gap:10px;
   padding:8px 16px calc(12px + env(safe-area-inset-bottom));
   min-width:0;
@@ -457,7 +461,7 @@ svg{display:block}
 .zoner .short{display:none}
 
 .teamview{
-  flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  grid-row:4;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
   padding:6px 12px calc(92px + env(safe-area-inset-bottom));
 }
 .tgroup{margin:0 0 16px}
@@ -520,4 +524,6 @@ body.view-office .teamview{display:none}
 @media (max-width:560px){
   .zoner .full{display:none}
   .zoner .short{display:inline}
+  .zoner button{font-size:11px;padding:9px 2px}
+  .zoner{gap:3px;margin-inline:10px}
 }
