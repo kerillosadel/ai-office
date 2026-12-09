@@ -109,7 +109,7 @@ svg{display:block}
 /* ---------- zone switch ---------- */
 .zoner{
   min-width:0;
-  display:flex;gap:6px;justify-content:center;
+  display:flex;gap:6px;justify-content:flex-start;
   padding:2px 16px 0;
   overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
 }
@@ -166,17 +166,17 @@ svg{display:block}
   border-right:5px solid transparent;
   border-top:6px solid rgba(6,21,29,.9);
 }
-.bubble .row{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.bubble .row{display:flex;align-items:center;gap:4px;flex-wrap:wrap;row-gap:1px;max-width:100%}
 .bdot{width:6px;height:6px;border-radius:50%;flex:none}
-.bname{font-size:10.5px;font-weight:800;letter-spacing:0}
-.bstate{font-size:9px;font-weight:700;color:var(--dim);opacity:.85}
+.bname{font-size:10.5px;font-weight:800;letter-spacing:0;max-width:92px;overflow-wrap:anywhere;line-height:1.2}
+.bstate{font-size:9px;font-weight:700;color:var(--dim);opacity:.85;white-space:nowrap}
 .spark{font-size:10px;color:#7fe3ff;opacity:.9;line-height:1}
 .btask{
   font-size:9.5px;font-weight:500;color:#9fc0c4;margin-top:1px;
   max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   display:none;
 }
-.bubble.wide .btask,.bubble:hover .btask{display:block}
+.bubble.wide .btask{display:block}
 .zone-tag.staff{color:#8fe4d6}
 .zone-tag.lead{color:#f0c070;border-color:rgba(240,192,112,.4)}
 .zone-tag.assist{color:#c9dda0;border-color:rgba(190,220,140,.32)}
@@ -220,6 +220,8 @@ svg{display:block}
   display:flex;gap:7px;overflow-x:auto;overflow-y:hidden;
   scrollbar-width:none;min-width:0;flex:1;
   padding:2px 0;
+  -webkit-mask-image:linear-gradient(to left,#000 0,#000 92%,transparent 100%);
+  mask-image:linear-gradient(to left,#000 0,#000 92%,transparent 100%);
 }
 .roster::-webkit-scrollbar{display:none}
 .chip{
@@ -420,8 +422,10 @@ svg{display:block}
 }
 @media (max-width:520px){
   .btask{display:none !important}
+  .bstate{display:none}
+  .bubble{padding:4px 9px 5px}
   .bubble{padding:5px 9px 6px;border-radius:12px}
-  .bname{font-size:11.5px}
+  .bname{font-size:11.5px;max-width:96px}
   .bstate{font-size:9.5px}
   .zone-tag{font-size:9.5px;padding:3px 9px}
 }

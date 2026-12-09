@@ -96,7 +96,7 @@
     return out;
   }
 
-  function room() {
+  function room(lay) {
     var s = '';
     s += '<defs>' +
       '<linearGradient id="wallG" x1="0" y1="0" x2="0" y2="1">' +
@@ -130,10 +130,12 @@
       '<clipPath id="floorClip"><rect x="-3000" y="' + WALL_Y + '" width="6000" height="4000"/></clipPath>' +
       '</defs>';
 
-    s += '<rect x="-3000" y="-1600" width="6000" height="' + (WALL_Y + 1600) + '" fill="url(#wallG)"/>';
-    s += skyline();
-    s += '<rect x="-3000" y="' + (WALL_Y - 2) + '" width="6000" height="2" fill="#1d5a6b" opacity=".75"/>';
-    s += '<ellipse cx="0" cy="' + WALL_Y + '" rx="1000" ry="110" fill="#2fbfb4" opacity=".06"/>';
+    if (!(lay && lay.narrow)) {
+      s += '<rect x="-3000" y="-1600" width="6000" height="' + (WALL_Y + 1600) + '" fill="url(#wallG)"/>';
+      s += skyline();
+      s += '<rect x="-3000" y="' + (WALL_Y - 2) + '" width="6000" height="2" fill="#1d5a6b" opacity=".75"/>';
+      s += '<ellipse cx="0" cy="' + WALL_Y + '" rx="1000" ry="110" fill="#2fbfb4" opacity=".06"/>';
+    }
 
     s += '<rect x="-3000" y="' + WALL_Y + '" width="6000" height="4000" fill="url(#floorG)"/>';
     s += '<g clip-path="url(#floorClip)">' + floorGrid() + '</g>';
@@ -336,21 +338,21 @@
   var SX_NARROW = 104, SY_NARROW = 132;
 
   function cell(row, col, cols, SX, SY) {
-    var off = (row % 2) * 0.5;
+    var off = 0;
     return {
       x: (col + off) * SX + row * SY,
       y: (cols - 1 - col - off) * SX + row * SY
     };
   }
 
-  function zoneRect(list, pos) {
+  function zoneRect(list, pos, aisle) {
     var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     list.forEach(function (e) {
       var p = pos[e.id];
       x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y);
       x1 = Math.max(x1, p.x + DESK.W + 38); y1 = Math.max(y1, p.y + DESK.D + 48);
     });
-    return { x0: x0 - 84, y0: y0 - 50, x1: x1 + 32, y1: y1 + 34 };
+    return { x0: x0 - aisle, y0: y0 - 56, x1: x1 + 44, y1: y1 + 40 };
   }
 
   var GROUPS = [
@@ -363,9 +365,14 @@
   function layout(employees, narrow) {
     var SX = narrow ? SX_NARROW : SX_WIDE;
     var SY = narrow ? SY_NARROW : SY_WIDE;
-    var maxCount = employees.length;
-    var cols = narrow ? 3 : Math.max(4, Math.min(6, Math.ceil(maxCount / 3)));
-    cols = Math.min(cols, Math.max(2, maxCount));
+    var aisle = narrow ? 104 : 156;
+
+    // how many desks fit in one row of each zone
+    var perRowMax = 1;
+    GROUPS.forEach(function (g) {
+      var n = employees.filter(function (e) { return (e.team || 'staff') === g.team; }).length;
+      if (n) perRowMax = Math.max(perRowMax, Math.min(narrow ? 2 : 8, n));
+    });
 
     var pos = {};
     var zones = [];
@@ -374,14 +381,15 @@
     GROUPS.forEach(function (g) {
       var list = employees.filter(function (e) { return (e.team || 'staff') === g.team; });
       if (!list.length) return;
+      var perRow = Math.min(narrow ? 2 : 8, list.length);
       list.forEach(function (e, i) {
-        var r = Math.floor(i / cols);
-        var c = i % cols;
-        pos[e.id] = cell(row + r, c, cols, SX, SY);
+        var r = Math.floor(i / perRow);
+        var c = i % perRow;
+        pos[e.id] = cell(row + r, c, perRowMax, SX, SY);
       });
-      var rows = Math.ceil(list.length / cols);
-      zones.push({ team: g.team, label: g.label, rect: zoneRect(list, pos) });
-      row += rows + 0.72;
+      var rows = Math.ceil(list.length / perRow);
+      zones.push({ team: g.team, label: g.label, rect: zoneRect(list, pos, aisle) });
+      row += rows + (narrow ? 0.85 : 1.15);
     });
 
     var bb = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
@@ -393,7 +401,7 @@
     });
     if (!isFinite(bb.x0)) bb = { x0: 0, y0: 0, x1: 300, y1: 200 };
 
-    return { pos: pos, cols: cols, bbox: bb, zones: zones };
+    return { pos: pos, cols: perRowMax, bbox: bb, zones: zones, aisle: aisle, narrow: !!narrow };
   }
 
   /* ---------- build ---------- */
@@ -404,7 +412,7 @@
       return (pa.x + pa.y) - (pb.x + pb.y);
     });
 
-    var s = room();
+    var s = room(lay);
 
     lay.zones.forEach(function (z) {
       var r = z.rect;
@@ -454,8 +462,12 @@
     });
 
     var zoneTags = lay.zones.map(function (z) {
-      var p = iso(z.rect.x1 + 46, z.rect.y0 + 26, 0);
-      return { team: z.team, label: z.label, x: p[0], y: p[1] };
+      var r = z.rect;
+      var cs = [iso(r.x0, r.y0, 0), iso(r.x1, r.y0, 0), iso(r.x0, r.y1, 0), iso(r.x1, r.y1, 0)];
+      var sx0 = Math.min(cs[0][0], cs[1][0], cs[2][0], cs[3][0]);
+      var sy0 = Math.min(cs[0][1], cs[1][1], cs[2][1], cs[3][1]);
+      var sy1 = Math.max(cs[0][1], cs[1][1], cs[2][1], cs[3][1]);
+      return { team: z.team, label: z.label, x: sx0 - 118, y: (sy0 + sy1) / 2 };
     });
 
     if (window.__DEBUG_ANCHORS) {

@@ -171,9 +171,14 @@
   var sceneEl = $('#scene');
   var bubblesEl = $('#bubbles');
 
+  function focused() {
+    var all = enriched();
+    return ui.focus === 'all' ? all : all.filter(function (e) { return e.team === ui.focus; });
+  }
+
   function render(opts) {
     opts = opts || {};
-    var emps = enriched();
+    var emps = focused();
     var lay = S.layout(emps, ui.narrow);
     var out = S.build(svg, emps, lay);
     ui.anchors = out.anchors;
@@ -201,10 +206,13 @@
         '<span class="btask">' + esc(e.task || '—') + '</span>' +
         '</button>';
     });
-    zoneTags.forEach(function (z) {
+    if (!ui.narrow) zoneTags.forEach(function (z) {
       html += '<div class="zone-tag ' + z.team + '" data-zone="' + z.team + '">' + esc(z.label) + '</div>';
     });
     bubblesEl.innerHTML = html;
+    var hMax = 0;
+    $$('.bubble', bubblesEl).forEach(function (b) { hMax = Math.max(hMax, b.offsetHeight); });
+    ui.bubbleH = hMax || 46;
     placeBubbles();
   }
 
@@ -266,37 +274,35 @@
         y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]);
       });
       var head = S.iso(p.x + W / 2, p.y - 24, 0);
-      y0 = Math.min(y0, head[1] - 140);
+      y0 = Math.min(y0, head[1] - 158);
     });
     if (!isFinite(x0)) return { x0: -200, y0: -200, x1: 200, y1: 200 };
-    return { x0: x0, y0: y0, x1: x1, y1: y1 };
+    var leftPad = (lay && lay.narrow) ? 4 : (((lay && lay.aisle) || 0) + 240);
+    return { x0: x0 - leftPad, y0: y0, x1: x1, y1: y1 };
   }
 
   function fitView(animate) {
     var rect = sceneEl.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    var emps = enriched();
+    var emps = focused();
+    if (!emps.length) emps = enriched();
     var lay = S.layout(emps, ui.narrow);
-    var list = emps;
-    if (ui.focus !== 'all') {
-      var sub = emps.filter(function (e) { return e.team === ui.focus; });
-      if (sub.length) list = sub;
-    }
-    var box = svgBBox(list, lay);
+    var box = svgBBox(emps, lay);
 
-    // frame the desks, then pad in *screen* pixels so the HTML bubbles always fit
+    // fit the desks inside the stage minus screen-pixel padding for the bubbles,
+    // then keep the viewBox exactly on the stage aspect so nothing is inflated away
     var bw = Math.max(1, box.x1 - box.x0);
     var bh = Math.max(1, box.y1 - box.y0);
-    var s1 = Math.min(rect.width / bw, rect.height / bh);
-    var sidePad = rect.width < 560 ? 54 : 18;
-    var padX = sidePad / s1, padTop = 62 / s1, padBottom = 20 / s1;
-    var w = bw + padX * 2;
-    var h = bh + padTop + padBottom;
-    var aspect = rect.width / rect.height;
-    if (w / h > aspect) h = w / aspect; else w = h * aspect;
+    var sidePadPx = rect.width < 560 ? 34 : 22;
+    var padTopPx = (ui.bubbleH || 46) + 12;
+    var padBotPx = rect.width < 560 ? 16 : 24;
+    var k = Math.min((rect.width - sidePadPx * 2) / bw, (rect.height - padTopPx - padBotPx) / bh);
+    k = Math.max(k, 0.02);
+    var vw = rect.width / k, vh = rect.height / k;
     var cx = (box.x0 + box.x1) / 2;
-    var cy = (box.y0 + box.y1) / 2 + (padBottom - padTop) / 2;
-    setViewBox({ x: cx - w / 2, y: cy - h / 2, w: w, h: h }, animate);
+    var slack = Math.max(0, padTopPx - (rect.height - bh * k) / 2);
+    var cy = (box.y0 + box.y1) / 2 - slack / k;
+    setViewBox({ x: cx - vw / 2, y: cy - vh / 2, w: vw, h: vh }, animate);
   }
 
   function setViewBox(target, animate) {
@@ -505,6 +511,7 @@
         b.setAttribute('aria-pressed', String(b.getAttribute('data-focus') === ui.focus));
       });
       fitView(true);
+      setTimeout(debugReport, 600);
       return;
     }
     if (t.hasAttribute('data-emp')) {
@@ -621,8 +628,81 @@
     document.fonts.ready.then(function () { fitView(false); });
   }
 
+  function debugReport() {
+    if (!window.__DEBUG_ANCHORS) return;
+    var bs = $$('.bubble, .zone-tag', bubblesEl);
+    var rects = bs.map(function (b) {
+      return { n: b.getAttribute('data-emp') || ('zone:' + b.getAttribute('data-zone')), r: b.getBoundingClientRect() };
+    });
+    var hits = 0, worst = '';
+    for (var i = 0; i < rects.length; i++) {
+      for (var j = i + 1; j < rects.length; j++) {
+        var a = rects[i].r, b = rects[j].r;
+        var ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        var oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (ox > 0 && oy > 0) { hits++; if (!worst || ox * oy > worst) worst = Math.round(ox) + 'x' + Math.round(oy); }
+      }
+    }
+    var out = 0, outNames = [];
+    rects.forEach(function (x) {
+      var st2 = sceneEl.getBoundingClientRect();
+      if (x.r.left < st2.left - 1 || x.r.right > st2.right + 1 || x.r.top < st2.top - 1 || x.r.bottom > st2.bottom + 1) {
+        out++;
+        if (outNames.length < 5) outNames.push((x.name || '?') + (x.r.left < st2.left - 1 ? '<L' : '') + (x.r.right > st2.right + 1 ? '>R' : '') + (x.r.top < st2.top - 1 ? '^T' : '') + (x.r.bottom > st2.bottom + 1 ? 'vB' : ''));
+      }
+    });
+    var deskHits = 0, deskWorst = '', ownGap = 1e9;
+    var empEls = $$('.emp', svg);
+    $$('.bubble', bubblesEl).forEach(function (b) {
+      var id = b.getAttribute('data-emp');
+      var br = b.getBoundingClientRect();
+      for (var i = 0; i < empEls.length; i++) {
+        var el = empEls[i];
+        var d = el.getBoundingClientRect();
+        if (el.getAttribute('data-emp') === id) {
+          ownGap = Math.min(ownGap, d.top - br.bottom);
+          continue;
+        }
+        var ox = Math.min(br.right, d.right - 2) - Math.max(br.left, d.left + 2);
+        var oy = Math.min(br.bottom, d.bottom - 2) - Math.max(br.top, d.top + 2);
+        if (ox > 0 && oy > 0) {
+          deskHits++;
+          if (!deskWorst) {
+            var st3 = sceneEl.getBoundingClientRect();
+            deskWorst = id + '>' + el.getAttribute('data-emp') +
+              ' bub[' + Math.round(br.left - st3.left) + ',' + Math.round(br.top - st3.top) + ',' + Math.round(br.right - st3.left) + ',' + Math.round(br.bottom - st3.top) + ']' +
+              ' grp[' + Math.round(d.left - st3.left) + ',' + Math.round(d.top - st3.top) + ',' + Math.round(d.right - st3.left) + ',' + Math.round(d.bottom - st3.top) + ']';
+          }
+        }
+      }
+    });
+    if (ownGap === 1e9) ownGap = -999;
+    var probe = '';
+    var b0 = $$('.bubble', bubblesEl)[0];
+    if (b0) {
+      var a0 = ui.anchors[b0.getAttribute('data-emp')];
+      var r0 = b0.getBoundingClientRect();
+      var st0 = sceneEl.getBoundingClientRect();
+      var m0 = svg.getScreenCTM();
+      var pt0 = svg.createSVGPoint(); pt0.x = a0.x; pt0.y = a0.y;
+      var q0 = pt0.matrixTransform(m0);
+      probe = ' ANCH=' + Math.round(a0.y) + ' qy=' + Math.round(q0.y - st0.top) +
+        ' bubbleBottom=' + Math.round(r0.bottom - st0.top) + ' top=' + Math.round(r0.top - st0.top) +
+        ' h=' + Math.round(r0.height) + ' stageH=' + Math.round(st0.height);
+    }
+    var w = function (sel) { var el = $(sel); return el ? Math.round(el.getBoundingClientRect().width) : 0; };
+    document.title = 'DBG doc=' + document.documentElement.scrollWidth + ' body=' + document.body.scrollWidth +
+      ' room=' + w('.room') + ' top=' + w('.topbar') + ' zoner=' + w('.zoner') + ' dock=' + w('.dock') + ' roster=' + w('.roster') +
+      ' |' + probe + ' ownGap=' + Math.round(ownGap) + ' bxdesk=' + deskHits + '(' + deskWorst + ')' + ' overlaps=' + hits + ' worst=' + worst + ' clipped=' + out + (outNames.length ? '(' + outNames.join(',') + ')' : '') +
+      ' stage=' + Math.round(sceneEl.getBoundingClientRect().width) + 'x' + Math.round(sceneEl.getBoundingClientRect().height) +
+      ' vb=' + (ui.view ? [Math.round(ui.view.w), Math.round(ui.view.h)].join('x') : '?') +
+      ' focus=' + ui.focus + ' bubbles=' + bs.length;
+  }
+
   /* ---------- boot ---------- */
   if (location.search.indexOf('debug') >= 0) window.__DEBUG_ANCHORS = true;
+  var qFocus = (location.search.match(/[?&]focus=([a-z]+)/) || [])[1];
+  if (qFocus && ['staff', 'assist', 'ai', 'lead', 'all'].indexOf(qFocus) >= 0) ui.focus = qFocus;
   ui.narrow = sceneEl.getBoundingClientRect().width < 820;
   // on a phone, open on his own team so the desks are big enough to read
   if (ui.narrow && state.employees.length > 8) {
@@ -634,6 +714,7 @@
   render({ animate: false });
   requestAnimationFrame(function () {
     fitView(false);
+    setTimeout(debugReport, 400);
     if (!saveOk) toast('المتصفح مش بيحفظ، أي تعديل هيضيع لو قفلت الصفحة');
   });
   setInterval(function () {
